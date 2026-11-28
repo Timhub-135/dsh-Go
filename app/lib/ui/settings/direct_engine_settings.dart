@@ -7,8 +7,8 @@ import '../../runtime/runtime_state.dart';
 import '../common/brief_notice.dart';
 import 'settings_widgets.dart';
 
-/// Direct launch and tawcroot launch, both off by default and at most one on; a
-/// change applies only after a deliberate engine stop/start.
+/// Direct launch and tawcroot launch, at most one on; tawcroot is the local-only
+/// default. A change applies only after a deliberate engine stop/start.
 class DirectEngineSettings extends ConsumerStatefulWidget {
   const DirectEngineSettings({super.key});
 

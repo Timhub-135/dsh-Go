@@ -93,7 +93,7 @@ def main():
         except (OSError, ValueError, KeyError, TypeError) as error:
             failed = True
             print(f"build-apk: {flavor}: {error}", file=sys.stderr)
-            print(f"build-apk: rebuild runtime first: bash runtime/build-runtime.sh {ABIS[flavor]}", file=sys.stderr)
+            print(f"build-apk: rebuild runtime first: bash runtime/alpine/build-alpine-runtime.sh {ABIS[flavor]}", file=sys.stderr)
     return 1 if failed else 0
 
 

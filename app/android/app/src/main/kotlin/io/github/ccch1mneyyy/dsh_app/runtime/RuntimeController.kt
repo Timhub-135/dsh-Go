@@ -167,7 +167,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
         runtime = runCatching { manifest.runtimeVersion }.getOrNull(),
     )
     private fun tawcEngine() = DirectLaunch.Preference(
-        saved = prefs.getBoolean(K_TAWC_ENGINE, false),
+        // Local-only builds are ptrace-free: tawcroot is the default launch method.
+        // A user can still turn it off; an absent preference means "on".
+        saved = prefs.getBoolean(K_TAWC_ENGINE, true),
         available = tawcEngineUnavailable() == null,
         failedRuntime = prefs.getString(K_TAWC_FAILED, null),
         runtime = runCatching { manifest.runtimeVersion }.getOrNull(),
@@ -193,8 +195,9 @@ class RuntimeController private constructor(private val app: Context) : DshProce
     }
 
     /**
-     * The opt-in tawcroot launch, off by default; same rules as [setDirectEngine]. Only one
-     * of the two is on at a time. Turning it on forgets an earlier failed tawcroot start.
+     * The tawcroot launch, on by default in this local-only build; same rules as
+     * [setDirectEngine]. Only one of the two is on at a time. Turning it on forgets an
+     * earlier failed tawcroot start.
      */
     @Synchronized fun setTawcEngine(enabled: Boolean) {
         check(process == null && phase !in setOf(Phase.STARTING, Phase.RUNNING, Phase.STOPPING, Phase.INSTALLING) && !resetting) { "stop the engine before changing its launch method" }

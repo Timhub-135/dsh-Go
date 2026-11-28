@@ -852,14 +852,16 @@ def base_drop(path):
     return False
 
 
-def dsh_drop_reason(rel, abi, prune_dev):
+def dsh_drop_reason(rel, abi, prune_dev, libc="glibc"):
     parts = rel.split("/")
     if "prebuilds" in parts:
         i = parts.index("prebuilds")
         if i + 1 < len(parts) and not parts[i + 1].startswith("linux-" + ABI[abi]["npm_cpu"]):
             return "foreign-prebuild"
-        if i + 1 < len(parts) and "musl" in parts[i + 1]:
-            return "foreign-prebuild"
+        if i + 1 < len(parts):
+            musl = "musl" in parts[i + 1]
+            if (libc == "musl") != musl:
+                return "foreign-prebuild"
     low = rel.lower()
     if low.endswith((".exe", ".dll", ".pdb", ".dylib")):
         return "foreign-binary"
@@ -873,13 +875,13 @@ def dsh_drop_reason(rel, abi, prune_dev):
     return None
 
 
-def pnpm_drop_reason(rel, abi, prune_dev):
+def pnpm_drop_reason(rel, abi, prune_dev, libc="glibc"):
     """pnpm bundles @reflink prebuilds for macOS/Windows only (none for Linux) and Windows .exe helpers."""
     parts = rel.split("/")
     for i in range(len(parts) - 1):
         if parts[i] == "@reflink" and parts[i + 1].startswith("reflink-") and not parts[i + 1].startswith("reflink-linux-"):
             return "foreign-binary"
-    return dsh_drop_reason(rel, abi, prune_dev)
+    return dsh_drop_reason(rel, abi, prune_dev, libc)
 
 
 PY_DROP_DIRS = ("test", "idlelib", "tkinter", "turtledemo", "lib2to3/tests")
@@ -1521,7 +1523,7 @@ def cmd_assemble(args):
                 if not stat.S_ISREG(st.st_mode):
                     drop("special-file", rel, 0)
                     continue
-                reason = drop_reason(rel, abi, args.prune_dev_metadata)
+                reason = drop_reason(rel, abi, args.prune_dev_metadata, args.libc)
                 if reason:
                     drop(reason, rel, st.st_size)
                     continue
@@ -1544,7 +1546,7 @@ def cmd_assemble(args):
         add_tree(os.path.join(args.pnpm_prefix, "node_modules", "pnpm"), "usr/local/lib/node_modules/pnpm",
                  "pnpm", pnpm_drop_reason)
     if args.bridge:
-        add_tree(args.bridge, DSH_GO_BRIDGE.lstrip("/"), "bridge", lambda rel, abi, prune: None)
+        add_tree(args.bridge, DSH_GO_BRIDGE.lstrip("/"), "bridge", lambda rel, abi, prune, libc: None)
 
     # 4. dsh-app overlay (wins over everything above)
     for p, e in overlay_entries(runtime_info, with_python=bool(args.python), with_pnpm=bool(args.pnpm_prefix),
@@ -1575,7 +1577,7 @@ def cmd_assemble(args):
                 continue
             raise SystemExit("ELF %s is %s, expected %s" % (p, info["machine"], EM_NAMES[machine]))
         if info["musl"]:
-            if e.origin in ("dsh", "pnpm"):
+            if e.origin in ("dsh", "pnpm") and args.libc != "musl":
                 drop("musl-elf", p, len(data))
                 del entries[p]
                 continue
@@ -1811,7 +1813,7 @@ def cmd_manifest(args):
         },
         "nativeMinSdk": 24,
         "jniLibs": jni,
-        "directEngine": {
+        **({"directEngine": {
             "schema": 2,
             "defaultEnabled": False,
             "preload": "/opt/dsh-go/direct/preload.mjs",
@@ -1823,7 +1825,7 @@ def cmd_manifest(args):
             "moduleIdentity": "uncached physical identity at load; source and pinned bundled native addons use verified descriptors",
             "nativeAddonInventory": "/opt/dsh-go/direct/native-addons.json",
             "compatibilityGate": "nonempty or unreadable PRoot hard-link backing store selects proot; late L2S targets are refused without data migration",
-        },
+        }} if v.get("libc") != "musl" else {}),
         "launch": launch_template(),
         "build": v.get("build", {}),
     }
@@ -1895,6 +1897,7 @@ def main():
     p.add_argument("--threads", type=int, default=0)
     p.add_argument("--epoch", type=int, default=1767225600)
     p.add_argument("--prune-dev-metadata", action="store_true")
+    p.add_argument("--libc", choices=("glibc", "musl"), default="glibc")
     p.add_argument("--deb", action="append", help="extra .deb to unpack and register (no maintainer scripts)")
     p.add_argument("--python", help="python-build-standalone install_only tarball -> /opt/python")
     p.add_argument("--bridge", help="dsh-go-bridge package dir -> " + DSH_GO_BRIDGE + " (+ overlay row)")
